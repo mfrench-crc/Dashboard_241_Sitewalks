@@ -1,72 +1,35 @@
+// NotionCsvImport
+// Import the latest notion csv for use by other queries
+
+let
+    Source = Excel.CurrentWorkbook(){[Name="Table3"]}[Content]{0}[NotionCSV], // Get Folder Path from Table3 in workbook
+    Files = Folder.Files(Source),
+    CsvFiles = Table.SelectRows(Files, each [Extension] = ".csv" and (try [Attributes][Hidden] otherwise false) <> true), // Filter file list down to csv's that are not hidden, etc.
+    Latest = Table.FirstN(Table.Sort(CsvFiles, {{"Date modified", Order.Descending}}), 1), // Sort by Date and take the first row (newest csv in the folder)
+    Csv = Csv.Document(Latest{0}[Content], [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]), // Expand the document as a csv into a PQ table
+    Promoted = Table.PromoteHeaders(Csv, [PromoteAllScalars=true]), // Promote first row to headers
+    #"Changed Type" = Table.TransformColumnTypes(#"Promoted",{{"URL", type text}, {"Project Number", type number}, {"Project Name", type text}, {"Ready to Start", type text}, {"Status", type text}, {"Start Date", type date}, {"Completion Date", type date}, {"BWH PM", type text}, {"Contractor", type text}, {"Notes", type text}, {"SOC Corrective Action Overlay Complete", type text}, {"PM", type text}, {"Delegated To", type text}, {"Other CRC Services", type text}, {"Tracking Life Safety Plan Updates", type text}, {"Building", type text}, {"NFPA 241", type text}, {"FSSI", type text}, {"Mock SOC", type text}, {"Code Consulting", type text}, {"FA/FP Design", type text}, {"Lab Permitting Support", type text}, {"NFPA 4/Integrated Testing", type text}, {"Permitting Support", type text}, {"Phased Occupancy", type text}, {"Project Square Footage", Int64.Type}})
+in
+    #"Changed Type"
+
+// ProjectAreas
+let
+    Source = NotionCsvImport,
+    #"Removed Columns" = Table.RemoveColumns(#"Source",{"URL", "Project Name", "Ready to Start", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"})
+in
+    #"Removed Columns"
+
 // NotionDataBase
 let
-    Source = Excel.CurrentWorkbook(){[Name="Table3"]}[Content],
-    NotionCSV = Source{0}[NotionCSV],
-    GetFilesFromFolder = Folder.Files(NotionCSV),
-    #"Filtered Rows" = Table.SelectRows(GetFilesFromFolder, each true),
-    #"Sorted Rows" = Table.Sort(#"Filtered Rows",{{"Date modified", Order.Descending}}),
-    #"Filtered Rows1" = Table.SelectRows(#"Sorted Rows", each [Extension] = ".csv"),
-    #"Removed Duplicates" = Table.Distinct(#"Filtered Rows1", {"Name"}),
-    #"Removed Blank Rows" = Table.SelectRows(#"Removed Duplicates", each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null}))),
-    #"Kept First Rows" = Table.FirstN(#"Removed Blank Rows",1),
-    #"Filtered Hidden Files1" = Table.SelectRows(#"Kept First Rows", each [Attributes]?[Hidden]? <> true),
-    #"Invoke Custom Function1" = Table.AddColumn(#"Filtered Hidden Files1", "Transform File", each #"Transform File"([Content])),
-    #"Removed Other Columns1" = Table.SelectColumns(#"Invoke Custom Function1", {"Transform File"}),
-    #"Expanded Table Column1" = Table.ExpandTableColumn(#"Removed Other Columns1", "Transform File", Table.ColumnNames(#"Transform File"(#"Sample File"))),
-    #"Added Custom" = Table.AddColumn(#"Expanded Table Column1", "URL", each 1),
-    #"Changed Type" = Table.TransformColumnTypes(#"Added Custom",{{"URL", type text}, {"Project Number", type number}, {"Project Name", type text}, {"Ready to Start", type text}, {"Status", type text}, {"Start Date", type date}, {"Completion Date", type date}, {"BWH PM", type text}, {"Contractor", type text}, {"Notes", type text}, {"SOC Corrective Action Overlay Complete", type text}, {"PM", type text}, {"Delegated To", type text}, {"Other CRC Services", type text}, {"Tracking Life Safety Plan Updates", type text}, {"Building", type text}, {"NFPA 241", type text}, {"FSSI", type text}, {"Mock SOC", type text}, {"Code Consulting", type text}, {"FA/FP Design", type text}, {"Lab Permitting Support", type text}, {"NFPA 4/Integrated Testing", type text}, {"Permitting Support", type text}, {"Phased Occupancy", type text}}),
-    #"Removed Columns" = Table.RemoveColumns(#"Changed Type",{"Ready to Start"}),
-    #"Added Conditional Column" = Table.AddColumn(#"Removed Columns", "Custom", each if [NFPA 241] = "Yes" then "X" else "-"),
-    #"Reordered Columns" = Table.ReorderColumns(#"Added Conditional Column",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "Custom", "FSSI", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Removed Columns1" = Table.RemoveColumns(#"Reordered Columns",{"NFPA 241"}),
-    #"Renamed Columns" = Table.RenameColumns(#"Removed Columns1",{{"Custom", "NFPA 241"}}),
-    #"Added Conditional Column1" = Table.AddColumn(#"Renamed Columns", "Custom", each if [FSSI] = "Yes" then "X" else "-"),
-    #"Reordered Columns1" = Table.ReorderColumns(#"Added Conditional Column1",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Custom", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Removed Columns2" = Table.RemoveColumns(#"Reordered Columns1",{"FSSI"}),
-    #"Renamed Columns1" = Table.RenameColumns(#"Removed Columns2",{{"Custom", "FSSI"}}),
-    #"Added Conditional Column2" = Table.AddColumn(#"Renamed Columns1", "Custom", each if [Mock SOC] = "Yes" then "X" else "-"),
-    #"Reordered Columns2" = Table.ReorderColumns(#"Added Conditional Column2",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Custom", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Removed Columns3" = Table.RemoveColumns(#"Reordered Columns2",{"Mock SOC"}),
-    #"Renamed Columns2" = Table.RenameColumns(#"Removed Columns3",{{"Custom", "Mock SOC"}}),
-    #"Added Conditional Column3" = Table.AddColumn(#"Renamed Columns2", "Custom", each if [Code Consulting] = "Yes" then "X" else "-"),
-    #"Reordered Columns3" = Table.ReorderColumns(#"Added Conditional Column3",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "Custom", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Removed Columns4" = Table.RemoveColumns(#"Reordered Columns3",{"Code Consulting"}),
-    #"Renamed Columns3" = Table.RenameColumns(#"Removed Columns4",{{"Custom", "Code Consulting"}}),
-    #"Added Conditional Column4" = Table.AddColumn(#"Renamed Columns3", "Custom", each if [#"FA/FP Design"] = "Yes" then "X" else "-"),
-    #"Removed Columns5" = Table.RemoveColumns(#"Added Conditional Column4",{"FA/FP Design"}),
-    #"Reordered Columns4" = Table.ReorderColumns(#"Removed Columns5",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "Custom", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Renamed Columns4" = Table.RenameColumns(#"Reordered Columns4",{{"Custom", "FA/FP Design"}}),
-    #"Added Conditional Column5" = Table.AddColumn(#"Renamed Columns4", "Custom", each if [Lab Permitting Support] = "Yes" then "X" else "-"),
-    #"Reordered Columns5" = Table.ReorderColumns(#"Added Conditional Column5",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "Custom", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Removed Columns6" = Table.RemoveColumns(#"Reordered Columns5",{"Lab Permitting Support"}),
-    #"Renamed Columns5" = Table.RenameColumns(#"Removed Columns6",{{"Custom", "Lab Permitting Support"}}),
-    #"Added Conditional Column6" = Table.AddColumn(#"Renamed Columns5", "Custom", each if [#"NFPA 4/Integrated Testing"] = "Yes" then "X" else "-"),
-    #"Removed Columns7" = Table.RemoveColumns(#"Added Conditional Column6",{"NFPA 4/Integrated Testing"}),
-    #"Renamed Columns6" = Table.RenameColumns(#"Removed Columns7",{{"Custom", "NFPA 4/Integrated Testing"}}),
-    #"Reordered Columns6" = Table.ReorderColumns(#"Renamed Columns6",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Added Conditional Column7" = Table.AddColumn(#"Reordered Columns6", "Custom", each if [Permitting Support] = "Yes" then "X" else "-"),
-    #"Removed Columns8" = Table.RemoveColumns(#"Added Conditional Column7",{"Permitting Support"}),
-    #"Renamed Columns7" = Table.RenameColumns(#"Removed Columns8",{{"Custom", "Permitting Support"}}),
-    #"Reordered Columns7" = Table.ReorderColumns(#"Renamed Columns7",{"URL", "Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"}),
-    #"Added Conditional Column8" = Table.AddColumn(#"Reordered Columns7", "Custom", each if [Phased Occupancy] = "Yes" then "X" else "-"),
-    #"Removed Columns9" = Table.RemoveColumns(#"Added Conditional Column8",{"Phased Occupancy"}),
-    #"Renamed Columns8" = Table.RenameColumns(#"Removed Columns9",{{"Custom", "Phased Occupancy"}}),
-    #"Merged Queries" = Table.NestedJoin(#"Renamed Columns8", {"Project Number"}, ProjectAreas, {"Project Number"}, "ProjectAreas", JoinKind.LeftOuter),
+    Source = NotionCsvImport,
+    #"Removed Columns" = Table.RemoveColumns(#"Source",{"Ready to Start"}),
+    #"NormalizedServiceColumns" = Table.TransformColumns( #"Removed Columns", List.Transform({ "Code Consulting", "FA/FP Design", "FSSI", "Lab Permitting Support", "Mock SOC", "NFPA 241", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy" }, (c) => { c, each if Text.Upper(Text.Trim(Text.From(_))) = "YES" then "X" else "-", type text })),
+    #"Merged Queries" = Table.NestedJoin(#"NormalizedServiceColumns", {"Project Number"}, ProjectAreas, {"Project Number"}, "ProjectAreas", JoinKind.LeftOuter),
     #"Expanded ProjectAreas" = Table.ExpandTableColumn(#"Merged Queries", "ProjectAreas", {"Project Square Footage"}, {"ProjectAreas.Project Square Footage"}),
-    #"Removed Columns10" = Table.RemoveColumns(#"Expanded ProjectAreas",{"URL"}),
-    #"Removed Duplicates1" = Table.Distinct(#"Removed Columns10", {"Project Name"})
+    #"Removed Duplicates1" = Table.Distinct(#"Expanded ProjectAreas", {"Project Name"}),
+    #"Reordered Columns" = Table.ReorderColumns(#"Removed Duplicates1",{"Project Number", "Project Name", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Project Square Footage", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy", "ProjectAreas.Project Square Footage"})
 in
-    #"Removed Duplicates1"
-
-// Transform File
-let
-    Source = (Parameter1) => let
-        Source = Csv.Document(Parameter1,[Delimiter=",", Columns=25, Encoding=65001, QuoteStyle=QuoteStyle.None]),
-        #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
-    in
-        #"Promoted Headers"
-in
-    Source
+    #"Reordered Columns"
 
 // Sample File
 let
@@ -83,48 +46,6 @@ let
 in
     Navigation1
 
-// ProjectAreas
-let
-    Source = Excel.CurrentWorkbook(){[Name="Table3"]}[Content],
-    #"Changed Type" = Table.TransformColumnTypes(Source,{{"NotionCSV", type text}}),
-    NotionCSV = #"Changed Type"{0}[NotionCSV],
-    GetFolderFiles1 = Folder.Files(NotionCSV),
-    #"Sorted Rows" = Table.Sort(GetFolderFiles1,{{"Date modified", Order.Ascending}}),
-    #"Removed Blank Rows" = Table.SelectRows(#"Sorted Rows", each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null}))),
-    #"Removed Errors" = Table.RemoveRowsWithErrors(#"Removed Blank Rows", {"Date modified"}),
-    #"Filtered Hidden Files1" = Table.SelectRows(#"Removed Errors", each [Attributes]?[Hidden]? <> true),
-    #"Invoke Custom Function1" = Table.AddColumn(#"Filtered Hidden Files1", "Transform File (3)", each #"Transform File (3)"([Content])),
-    #"Renamed Columns1" = Table.RenameColumns(#"Invoke Custom Function1", {"Name", "Source.Name"}),
-    #"Removed Other Columns1" = Table.SelectColumns(#"Renamed Columns1", {"Source.Name", "Transform File (3)"}),
-    #"Expanded Table Column1" = Table.ExpandTableColumn(#"Removed Other Columns1", "Transform File (3)", Table.ColumnNames(#"Transform File (3)"(#"Sample File (3)"))),
-    #"Changed Type1" = Table.TransformColumnTypes(#"Expanded Table Column1",{{"Source.Name", type text}, {"URL", type text}, {"Project Number", type number}, {"Project Name", type text}, {"Ready to Start", type text}, {"Status", type text}, {"Start Date", type date}, {"Completion Date", type date}, {"BWH PM", type text}, {"Contractor", type text}, {"Notes", type text}, {"SOC Corrective Action Overlay Complete", type text}, {"PM", type text}, {"Delegated To", type text}, {"Other CRC Services", type text}, {"Tracking Life Safety Plan Updates", type text}, {"Building", type text}, {"NFPA 241", type text}, {"FSSI", type text}, {"Mock SOC", type text}, {"Code Consulting", type text}, {"FA/FP Design", type text}, {"Lab Permitting Support", type text}, {"NFPA 4/Integrated Testing", type text}, {"Permitting Support", type text}, {"Phased Occupancy", type text}, {"Project Square Footage", Int64.Type}}),
-    #"Removed Columns" = Table.RemoveColumns(#"Changed Type1",{"Source.Name", "URL", "Project Name", "Ready to Start", "Status", "Start Date", "Completion Date", "BWH PM", "Contractor", "Notes", "SOC Corrective Action Overlay Complete", "PM", "Delegated To", "Other CRC Services", "Tracking Life Safety Plan Updates", "Building", "NFPA 241", "FSSI", "Mock SOC", "Code Consulting", "FA/FP Design", "Lab Permitting Support", "NFPA 4/Integrated Testing", "Permitting Support", "Phased Occupancy"})
-in
-    #"Removed Columns"
-
-// Transform File (3)
-let
-    Source = (Parameter3) => let
-        Source = Csv.Document(Parameter3,[Delimiter=",", Columns=26, Encoding=65001, QuoteStyle=QuoteStyle.None]),
-        #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
-    in
-        #"Promoted Headers"
-in
-    Source
-
-// Sample File (3)
-let
-    Source = Excel.CurrentWorkbook(){[Name="Table3"]}[Content],
-    #"Changed Type" = Table.TransformColumnTypes(Source,{{"NotionCSV", type text}}),
-    NotionCSV = #"Changed Type"{0}[NotionCSV],
-    GetFolderFiles1 = Folder.Files(NotionCSV),
-    #"Sorted Rows" = Table.Sort(GetFolderFiles1,{{"Date modified", Order.Ascending}}),
-    #"Removed Blank Rows" = Table.SelectRows(#"Sorted Rows", each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null}))),
-    #"Removed Errors" = Table.RemoveRowsWithErrors(#"Removed Blank Rows", {"Date modified"}),
-    Navigation1 = #"Removed Errors"{0}[Content]
-in
-    Navigation1
-
 // Parameter1
 #"Sample File" meta [IsParameterQuery=true, BinaryIdentifier=#"Sample File", Type="Binary", IsParameterQueryRequired=true]
 
@@ -134,6 +55,16 @@ let
     #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
 in
     #"Promoted Headers"
+
+// Transform File
+let
+    Source = (Parameter1) => let
+        Source = Csv.Document(Parameter1,[Delimiter=",", Columns=25, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+        #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
+    in
+        #"Promoted Headers"
+in
+    Source
 
 // Procore Database
 let
@@ -382,6 +313,19 @@ let
 in
     #"Renamed Columns"
 
+// Sample File (3)
+let
+    Source = Excel.CurrentWorkbook(){[Name="Table3"]}[Content],
+    #"Changed Type" = Table.TransformColumnTypes(Source,{{"NotionCSV", type text}}),
+    NotionCSV = #"Changed Type"{0}[NotionCSV],
+    GetFolderFiles1 = Folder.Files(NotionCSV),
+    #"Sorted Rows" = Table.Sort(GetFolderFiles1,{{"Date modified", Order.Ascending}}),
+    #"Removed Blank Rows" = Table.SelectRows(#"Sorted Rows", each not List.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_), {"", null}))),
+    #"Removed Errors" = Table.RemoveRowsWithErrors(#"Removed Blank Rows", {"Date modified"}),
+    Navigation1 = #"Removed Errors"{0}[Content]
+in
+    Navigation1
+
 // Parameter3
 #"Sample File (3)" meta [IsParameterQuery=true, BinaryIdentifier=#"Sample File (3)", Type="Binary", IsParameterQueryRequired=true]
 
@@ -391,6 +335,16 @@ let
     #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
 in
     #"Promoted Headers"
+
+// Transform File (3)
+let
+    Source = (Parameter3) => let
+        Source = Csv.Document(Parameter3,[Delimiter=",", Columns=26, Encoding=65001, QuoteStyle=QuoteStyle.None]),
+        #"Promoted Headers" = Table.PromoteHeaders(Source, [PromoteAllScalars=true])
+    in
+        #"Promoted Headers"
+in
+    Source
 
 // Deficencies Per Contractor Area Adjusted
 let
